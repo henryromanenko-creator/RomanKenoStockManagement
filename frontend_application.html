@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RomanKeno Stock Management</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #fcf9f5; color: #1e1a17; }
+        .bg-brand-gold { background-color: #d4af37; }
+        .text-brand-gold { color: #d4af37; }
+        .border-brand-gold { border-color: #d4af37; }
+        .bg-charcoal { background-color: #1e1a17; }
+        .btn-charcoal { background-color: #1e1a17; color: #fcf9f5; transition: all 0.2s; }
+        .btn-charcoal:hover { background-color: #332d28; }
+        .modal-overlay { background-color: rgba(30, 26, 23, 0.7); backdrop-filter: blur(4px); }
+        .nav-active { background-color: rgba(212, 175, 55, 0.2); border-left: 4px solid #d4af37; font-weight: bold; }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: { colors: { brand: { gold: '#d4af37', charcoal: '#1e1a17', cream: '#fcf9f5', grey: '#ede8e1' } } }
+            }
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+    </script>
+</head>
+<body class="h-screen flex overflow-hidden">
+
+    <div id="login-overlay" class="fixed inset-0 z-[100] bg-charcoal flex flex-col items-center justify-center">
+        <img src="https://raw.githubusercontent.com/henryromanenko-creator/RomanKenoStockManagement/main/Logo.png" alt="RomanKeno" class="h-32 mb-8">
+        <div class="bg-white p-8 rounded-lg shadow-2xl w-96 max-w-full text-center">
+            <h2 class="text-2xl font-bold mb-6">System Login</h2>
+            <form onsubmit="checkLogin(event)">
+                <input type="password" id="password" required placeholder="Enter Master Password" class="w-full p-3 border rounded mb-4 focus:outline-none focus:border-brand-gold text-center tracking-widest">
+                <button type="submit" class="w-full btn-charcoal py-3 rounded font-bold">Access System</button>
+                <p id="login-error" class="text-red-500 mt-3 hidden text-sm font-bold">Incorrect password.</p>
+            </form>
+        </div>
+    </div>
+
+    <nav class="w-64 bg-charcoal text-white flex flex-col h-full flex-shrink-0">
+        <div class="p-6 flex items-center justify-center border-b border-gray-700">
+            <img src="https://raw.githubusercontent.com/henryromanenko-creator/RomanKenoStockManagement/main/Logo.png" alt="Logo" class="h-16">
+        </div>
+        <div class="flex-1 py-6 space-y-2">
+            <button onclick="showPage('view-dashboard')" id="nav-dashboard" class="w-full flex items-center px-6 py-3 text-gray-300 hover:bg-gray-800 nav-active"><i class="fas fa-chart-line w-6"></i> Dashboard</button>
+            <button onclick="showPage('view-stock')" id="nav-stock" class="w-full flex items-center px-6 py-3 text-gray-300 hover:bg-gray-800"><i class="fas fa-boxes w-6"></i> Stock Items</button>
+            <button onclick="showPage('view-sales')" id="nav-sales" class="w-full flex items-center px-6 py-3 text-gray-300 hover:bg-gray-800"><i class="fas fa-shopping-cart w-6"></i> Sales History</button>
+            <button onclick="showPage('view-invoice')" id="nav-invoice" class="w-full flex items-center px-6 py-3 text-gray-300 hover:bg-gray-800"><i class="fas fa-file-invoice w-6"></i> Invoice Parse</button>
+        </div>
+        <div class="p-4 border-t border-gray-700 text-xs text-center text-gray-500">
+            &copy; 2026 RomanKeno
+        </div>
+    </nav>
+
+    <main class="flex-1 flex flex-col h-full overflow-hidden relative">
+        <header class="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-8 flex-shrink-0">
+            <h1 id="page-title" class="text-xl font-bold text-charcoal">Dashboard</h1>
+            <div class="flex items-center gap-4 text-sm font-bold text-gray-600">
+                <span id="sync-status"><i class="fas fa-check-circle text-green-500"></i> Online</span>
+                <button onclick="location.reload()" class="hover:text-black"><i class="fas fa-sign-out-alt"></i> Logout</button>
+            </div>
+        </header>
+
+        <div class="flex-1 overflow-auto p-8 relative" id="main-scroll-area">
+            
+            <div id="view-dashboard" class="page-view space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100 border-l-4 border-brand-gold">
+                        <p class="text-sm text-gray-500 font-bold mb-1">Total Items</p>
+                        <h3 class="text-2xl font-bold" id="stat-items">...</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100 border-l-4 border-brand-gold">
+                        <p class="text-sm text-gray-500 font-bold mb-1">Stock Value</p>
+                        <h3 class="text-2xl font-bold" id="stat-value">...</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100 border-l-4 border-charcoal">
+                        <p class="text-sm text-gray-500 font-bold mb-1">Sales (30d)</p>
+                        <h3 class="text-2xl font-bold text-green-600" id="stat-sales">...</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100 border-l-4 border-charcoal">
+                        <p class="text-sm text-gray-500 font-bold mb-1">Profit (30d)</p>
+                        <h3 class="text-2xl font-bold text-blue-600" id="stat-profit">...</h3>
+                    </div>
+                    <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100 border-l-4 border-red-400">
+                        <p class="text-sm text-gray-500 font-bold mb-1">VAT Collected</p>
+                        <h3 class="text-2xl font-bold text-red-600" id="stat-vat">...</h3>
+                    </div>
+                </div>
+                <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100">
+                    <h3 class="text-lg font-bold mb-4">Last 7 Days Sales</h3>
+                    <canvas id="salesChart" height="80"></canvas>
+                </div>
+            </div>
+
+            <div id="view-stock" class="page-view hidden space-y-4">
+                <div class="flex flex-col md:flex-row justify-between items-center gap-4 bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+                    <div class="relative w-full md:w-96">
+                        <i class="fas fa-search absolute left-3 top-3 text-gray-400"></i>
+                        <input type="text" id="search-stock" onkeyup="filterStock()" placeholder="Search by Code or Name..." class="w-full pl-10 pr-4 py-2 border rounded focus:border-brand-gold focus:outline-none">
+                    </div>
+                    <button onclick="openModal('item-modal'); document.getElementById('item-form').reset(); document.getElementById('item-mode').value='add';" class="btn-charcoal px-6 py-2 rounded font-bold w-full md:w-auto shadow whitespace-nowrap"><i class="fas fa-plus mr-2"></i> Add Item</button>
+                </div>
+                <div class="bg-white rounded-lg shadow-sm border border-gray-100 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100 text-gray-600 text-sm border-b border-gray-200">
+                                <th class="p-3">Img</th>
+                                <th class="p-3">Code</th>
+                                <th class="p-3">Name</th>
+                                <th class="p-3 text-center">Qty</th>
+                                <th class="p-3 text-right">Cost</th>
+                                <th class="p-3 text-right">Sell</th>
+                                <th class="p-3 text-center">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody id="stock-tbody" class="text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="view-sales" class="page-view hidden space-y-4">
+                <div class="flex justify-between items-center bg-white p-4 rounded-lg shadow-sm border border-gray-100">
+                    <h2 class="font-bold text-gray-700">Transaction Log</h2>
+                    <button onclick="openSaleModal()" class="bg-brand-gold text-white px-6 py-2 rounded font-bold shadow hover:bg-yellow-600 transition"><i class="fas fa-cash-register mr-2"></i> Record Sale</button>
+                </div>
+                <div class="bg-white rounded-lg shadow-sm border border-gray-100 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100 text-gray-600 text-sm border-b border-gray-200">
+                                <th class="p-3">Date</th>
+                                <th class="p-3">Item Code</th>
+                                <th class="p-3 text-center">Qty</th>
+                                <th class="p-3 text-right">Total Sale</th>
+                                <th class="p-3 text-right">Profit</th>
+                                <th class="p-3 text-right">VAT</th>
+                                <th class="p-3 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="sales-tbody" class="text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div id="view-invoice" class="page-view hidden space-y-6">
+                <div class="bg-white p-8 rounded-lg shadow-sm border border-gray-100 text-center">
+                    <h2 class="text-2xl font-bold mb-2"><i class="fas fa-file-pdf text-red-500 mr-2"></i> Upload PandaHall Invoice</h2>
+                    <p class="text-gray-500 mb-6 text-sm">Upload a PDF invoice. The system will extract items and find their images automatically.</p>
+                    
+                    <label class="cursor-pointer bg-brand-gold text-white px-8 py-4 rounded-lg font-bold shadow-md hover:bg-yellow-600 transition inline-block">
+                        <i class="fas fa-upload mr-2"></i> Select PDF File
+                        <input type="file" id="invoice-file" accept="application/pdf" class="hidden" onchange="handleInvoiceUpload(event)">
+                    </label>
+                </div>
+
+                <div id="invoice-results" class="hidden bg-white rounded-lg shadow-sm border border-gray-100 overflow-x-auto">
+                    <div class="p-4 border-b border-gray-100 bg-gray-50">
+                        <h3 class="font-bold text-charcoal">Extracted Items</h3>
+                    </div>
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-gray-100 text-gray-600 text-xs border-b border-gray-200">
+                                <th class="p-3">Img</th>
+                                <th class="p-3">Item Code</th>
+                                <th class="p-3">Name</th>
+                                <th class="p-3 text-center">Pkg Size</th>
+                                <th class="p-3 text-center">Packs</th>
+                                <th class="p-3 text-center bg-brand-gold/20">Total Qty</th>
+                                <th class="p-3 text-right">Total £</th>
+                                <th class="p-3 text-right bg-charcoal text-white rounded-t">Unit Cost</th>
+                                <th class="p-3 text-center">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody id="invoice-tbody" class="text-sm">
+                            <!-- Populated via JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <div id="item-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center modal-overlay p-4">
+        <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
+            <button onclick="closeModal('item-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-black"><i class="fas fa-times text-xl"></i></button>
+            <h2 class="text-2xl font-bold mb-4" id="modal-title">Item Details</h2>
+            <form id="item-form" onsubmit="submitItem(event)">
+                <input type="hidden" id="item-mode" value="add">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="col-span-1 md:col-span-2">
+                        <label class="block text-sm font-bold mb-1">Code / SKU</label>
+                        <input type="text" id="item-code" required class="w-full p-2 border rounded bg-gray-50 uppercase font-mono">
+                    </div>
+                    <div class="col-span-1 md:col-span-2">
+                        <label class="block text-sm font-bold mb-1">Name</label>
+                        <input type="text" id="item-name" required class="w-full p-2 border rounded">
+                    </div>
+                    <div class="col-span-1 md:col-span-2">
+                        <label class="block text-sm font-bold mb-1">Description (Optional)</label>
+                        <textarea id="item-desc" rows="2" class="w-full p-2 border rounded"></textarea>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold mb-1">Category</label>
+                        <input type="text" id="item-category" class="w-full p-2 border rounded" list="cat-list">
+                        <datalist id="cat-list"><option value="Imported"><option value="Raw Materials"><option value="Packaging"></datalist>
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold mb-1">Quantity</label>
+                        <input type="number" id="item-qty" required min="0" class="w-full p-2 border rounded">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold mb-1">Cost Price (£)</label>
+                        <input type="number" id="item-cost" required step="0.01" min="0" class="w-full p-2 border rounded">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold mb-1">Selling Price (£)</label>
+                        <input type="number" id="item-sell" required step="0.01" min="0" class="w-full p-2 border rounded">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-bold mb-1">VAT Rate (%)</label>
+                        <input type="number" id="item-vat" required value="20" min="0" class="w-full p-2 border rounded">
+                    </div>
+                    <div class="col-span-1 md:col-span-2">
+                        <label class="block text-sm font-bold mb-1">Image URL</label>
+                        <div class="flex gap-2">
+                            <input type="url" id="item-image" class="w-full p-2 border rounded text-xs" placeholder="https://...">
+                            <label class="bg-gray-200 px-4 py-2 rounded cursor-pointer hover:bg-gray-300 font-bold whitespace-nowrap text-sm flex items-center">
+                                <i class="fas fa-upload mr-1"></i> Upload
+                                <input type="file" class="hidden" accept="image/*" onchange="handleImageUpload(event)">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-3 border-t pt-4">
+                    <button type="button" onclick="closeModal('item-modal')" class="px-4 py-2 text-gray-600 hover:text-black">Cancel</button>
+                    <button type="submit" class="btn-charcoal px-6 py-2 rounded font-bold">Save Item</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="sale-modal" class="fixed inset-0 z-50 hidden flex items-center justify-center modal-overlay p-4">
+        <div class="bg-white rounded-lg shadow-xl max-w-md w-full p-6 relative max-h-[90vh] overflow-y-auto">
+            <button onclick="closeModal('sale-modal')" class="absolute top-4 right-4 text-gray-500 hover:text-black"><i class="fas fa-times text-xl"></i></button>
+            <h2 class="text-2xl font-bold mb-4">Record Sale Checkout</h2>
+            <form id="sale-form" onsubmit="submitSale(event)">
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-bold mb-1">Date</label>
+                        <input type="datetime-local" id="sale-date" required class="w-full p-2 border rounded bg-gray-50">
+                    </div>
+                    
+                    <div class="border-t pt-4">
+                        <div class="flex justify-between items-center mb-2">
+                            <label class="block text-sm font-bold">Cart Items</label>
+                            <button type="button" onclick="addSaleItemRow()" class="text-xs bg-brand-gold text-white px-2 py-1 rounded hover:bg-yellow-600 shadow-sm transition"><i class="fas fa-plus"></i> Add Item</button>
+                        </div>
+                        <div id="sale-items-container" class="space-y-3">
+                            <!-- Rows injected via JS -->
+                        </div>
+                    </div>
+                </div>
+                <div class="mt-6 flex justify-end gap-3 border-t pt-4">
+                    <button type="button" onclick="closeModal('sale-modal')" class="px-4 py-2 text-gray-600 hover:text-black">Cancel</button>
+                    <button type="submit" class="btn-charcoal px-6 py-2 rounded font-bold"><i class="fas fa-check-circle mr-1"></i> Confirm Sale</button>
+                </div>
+                <datalist id="stock-codes"></datalist>
+            </form>
+        </div>
+    </div>
+
+    <div id="custom-dialog-overlay" class="fixed inset-0 z-[110] hidden flex items-center justify-center modal-overlay p-4">
+        <div class="bg-white rounded-lg shadow-2xl max-w-sm w-full p-6 text-center">
+            <h2 class="text-xl font-bold mb-2 text-charcoal" id="dialog-title">Alert</h2>
+            <p class="text-sm text-gray-600 mb-6" id="dialog-message">Message goes here.</p>
+            <div class="flex justify-center gap-3">
+                <button type="button" id="dialog-cancel" onclick="closeCustomDialog()" class="px-4 py-2 text-gray-600 hover:text-black hidden transition">Cancel</button>
+                <button type="button" id="dialog-confirm" onclick="executeDialogConfirm()" class="btn-charcoal px-6 py-2 rounded font-bold shadow transition">OK</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbw_Ec3JrWdE9oaCfTbbQNNCRB-DLOsi2PUR9wnyfdLM7VMqPyAkqULralRXFzyfEVTSjQ/exec';
+        let APP_PASSWORD = '';
+        let currentItems = [];
+        let chartInstance = null;
+
+        let dialogConfirmCallback = null;
+
+        function showCustomDialog(title, message, type, callback) {
+            document.getElementById('dialog-title').innerText = title;
+            document.getElementById('dialog-message').innerText = message;
+            
+            const cancelBtn = document.getElementById('dialog-cancel');
+            const confirmBtn = document.getElementById('dialog-confirm');
+            
+            if (type === 'error') {
+                cancelBtn.classList.add('hidden');
+                confirmBtn.innerText = 'OK';
+                confirmBtn.className = 'bg-red-500 text-white px-6 py-2 rounded font-bold hover:bg-red-600 shadow transition';
+                dialogConfirmCallback = () => closeCustomDialog();
+            } else if (type === 'confirm') {
+                cancelBtn.classList.remove('hidden');
+                confirmBtn.innerText = 'Confirm';
+                confirmBtn.className = 'bg-red-500 text-white px-6 py-2 rounded font-bold hover:bg-red-600 shadow transition';
+                dialogConfirmCallback = () => {
+                    closeCustomDialog();
+                    if (callback) callback();
+                };
+            } else {
+                cancelBtn.classList.add('hidden');
+                confirmBtn.innerText = 'OK';
+                confirmBtn.className = 'bg-brand-gold text-white px-6 py-2 rounded font-bold hover:bg-yellow-600 shadow transition';
+                dialogConfirmCallback = () => closeCustomDialog();
+            }
+            
+            document.getElementById('custom-dialog-overlay').classList.remove('hidden');
+        }
+
+        function closeCustomDialog() {
+            document.getElementById('custom-dialog-overlay').classList.add('hidden');
+        }
+        
+        function executeDialogConfirm() {
+            if (dialogConfirmCallback) dialogConfirmCallback();
+        }
+
+        function checkLogin(e) {
+            e.preventDefault();
+            APP_PASSWORD = document.getElementById('password').value;
+            document.getElementById('password').value = 'Verifying...';
+            
+            apiCall('init').then(res => {
+                document.getElementById('login-overlay').style.display = 'none';
+                initApp();
+            }).catch(err => {
+                document.getElementById('login-error').classList.remove('hidden');
+                document.getElementById('password').value = '';
+            });
+        }
+
+        async function apiCall(action, payload = {}) {
+            try {
+                const response = await fetch(SCRIPT_URL, {
+                    method: 'POST',
+                    body: JSON.stringify({ action, password: APP_PASSWORD, payload }),
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' }
+                });
+                const result = await response.json();
+                if (!result.success) throw new Error(result.error);
+                return result.data;
+            } catch (error) {
+                console.error("API Error:", error);
+                throw error;
+            }
+        }
+
+        function showPage(pageId) {
+            document.querySelectorAll('.page-view').forEach(p => p.classList.add('hidden'));
+            document.getElementById(pageId).classList.remove('hidden');
+            
+            document.querySelectorAll('nav button').forEach(b => b.classList.remove('nav-active'));
+            document.getElementById('nav-' + pageId.replace('view-', '')).classList.add('nav-active');
+            
+            const titles = { 'view-dashboard': 'Dashboard', 'view-stock': 'Stock Management', 'view-sales': 'Sales History', 'view-invoice': 'Invoice Parsing' };
+            document.getElementById('page-title').innerText = titles[pageId];
+
+            if(pageId === 'view-stock') loadStock();
+            if(pageId === 'view-sales') loadSales();
+            if(pageId === 'view-dashboard') loadStats();
+        }
+
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+        function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        async function initApp() {
+            showPage('view-dashboard');
+            try {
+                currentItems = await apiCall('getItems');
+                updateDatalist();
+            } catch(e) {}
+        }
+
+        async function loadStock() {
+            try {
+                currentItems = await apiCall('getItems');
+                renderStockTable(currentItems);
+                updateDatalist();
+            } catch (err) { 
+                showCustomDialog('Error', 'Failed to load stock.', 'error'); 
+            }
+        }
+
+        function updateDatalist() {
+            const list = document.getElementById('stock-codes');
+            list.innerHTML = '';
+            currentItems.forEach(i => {
+                list.innerHTML += `<option value="${i.Code}">${i.Name}</option>`;
+            });
+        }
+
+        function renderStockTable(items) {
+            const tbody = document.getElementById('stock-tbody');
+            let htmlString = '';
+            
+            items.forEach(item => {
+                const img = item.ImageURL ? `<img src="${item.ImageURL}" class="w-10 h-10 object-cover rounded shadow">` : `<div class="w-10 h-10 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-500">No img</div>`;
+                const safeCode = String(item.Code).replace(/"/g, '&quot;'); 
+                
+                htmlString += `
+                    <tr class="hover:bg-gray-50 transition border-b border-gray-100 last:border-0">
+                        <td class="p-3">${img}</td>
+                        <td class="p-3 font-mono text-sm font-bold text-gray-800">${item.Code}</td>
+                        <td class="p-3 text-sm truncate max-w-[200px]" title="${item.Name}">${item.Name}</td>
+                        <td class="p-3 text-center ${item.Quantity < 5 ? 'text-red-500 font-bold' : ''}">${item.Quantity}</td>
+                        <td class="p-3 text-right text-gray-600">£${parseFloat(item.Cost).toFixed(2)}</td>
+                        <td class="p-3 text-right font-bold text-green-700">£${parseFloat(item.Sell).toFixed(2)}</td>
+                        <td class="p-3 text-center">
+                            <button onclick='editItem(${JSON.stringify(item).replace(/'/g, "\\'")})' class="text-blue-500 hover:text-blue-700 mr-3" title="Edit"><i class="fas fa-edit"></i></button>
+                            <button data-code="${safeCode}" onclick="deleteItem(this.getAttribute('data-code'))" class="text-red-500 hover:text-red-700" title="Delete"><i class="fas fa-trash"></i></button>
+                        </td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = htmlString;
+        }
+
+        function filterStock() {
+            const query = document.getElementById('search-stock').value.toLowerCase();
+            const filtered = currentItems.filter(i => i.Code.toLowerCase().includes(query) || i.Name.toLowerCase().includes(query));
+            renderStockTable(filtered);
+        }
+
+        async function submitItem(e) {
+            e.preventDefault();
+            const item = {
+                Code: document.getElementById('item-code').value,
+                Name: document.getElementById('item-name').value,
+                Description: document.getElementById('item-desc').value,
+                Category: document.getElementById('item-category').value,
+                Quantity: document.getElementById('item-qty').value,
+                Cost: document.getElementById('item-cost').value,
+                Sell: document.getElementById('item-sell').value,
+                VAT: document.getElementById('item-vat').value,
+                ImageURL: document.getElementById('item-image').value
+            };
+            const mode = document.getElementById('item-mode').value;
+            
+            document.querySelector('#item-form button[type="submit"]').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Saving...';
+            
+            try {
+                await apiCall(mode === 'add' ? 'addItem' : 'updateItem', item);
+                closeModal('item-modal');
+                loadStock();
+                loadStats();
+            } catch(err) {
+                showCustomDialog("Save Error", err.message, "error");
+            }
+            document.querySelector('#item-form button[type="submit"]').innerText = 'Save Item';
+        }
+
+        function editItem(item) {
+            document.getElementById('item-mode').value = 'update';
+            document.getElementById('item-code').value = item.Code;
+            document.getElementById('item-code').readOnly = true; 
+            document.getElementById('item-name').value = item.Name;
+            document.getElementById('item-desc').value = item.Description;
+            document.getElementById('item-category').value = item.Category;
+            document.getElementById('item-qty').value = item.Quantity;
+            document.getElementById('item-cost').value = item.Cost;
+            document.getElementById('item-sell').value = item.Sell;
+            document.getElementById('item-vat').value = item.VAT;
+            document.getElementById('item-image').value = item.ImageURL;
+            document.getElementById('modal-title').innerText = 'Edit Item';
+            openModal('item-modal');
+        }
+
+        function deleteItem(code) {
+            showCustomDialog('Delete Stock Item', `Are you sure you want to delete item ${code}?`, 'confirm', async () => {
+                try {
+                    await apiCall('deleteItem', { Code: String(code) });
+                    loadStock();
+                    loadStats();
+                } catch(err) {
+                    showCustomDialog("Error", "Failed to delete item.", "error");
+                }
+            });
+        }
+
+        async function handleImageUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            
+            const btnLabel = e.target.parentElement;
+            const originalText = btnLabel.innerHTML;
+            btnLabel.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            
+            const reader = new FileReader();
+            reader.onload = async (ev) => {
+                try {
+                    const res = await apiCall('uploadImage', { imageBase64: ev.target.result, filename: file.name });
+                    document.getElementById('item-image').value = res.url;
+                } catch(err) {
+                    showCustomDialog("Upload Failed", "Could not upload the image.", "error");
+                }
+                btnLabel.innerHTML = originalText;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function openSaleModal() { 
+            const now = new Date();
+            now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+            document.getElementById('sale-date').value = now.toISOString().slice(0,16);
+            
+            document.getElementById('sale-items-container').innerHTML = '';
+            addSaleItemRow(); 
+            openModal('sale-modal'); 
+        }
+
+        function addSaleItemRow() {
+            const container = document.getElementById('sale-items-container');
+            const row = document.createElement('div');
+            row.className = 'flex gap-2 items-end sale-item-row bg-gray-50 p-2 rounded border border-gray-200 shadow-sm';
+            row.innerHTML = `
+                <div class="flex-1">
+                    <label class="block text-xs font-bold mb-1 text-gray-600">Item Code</label>
+                    <input type="text" required class="w-full p-2 border rounded item-code-input text-sm focus:border-brand-gold focus:outline-none" list="stock-codes" autocomplete="off" placeholder="Search Code...">
+                </div>
+                <div class="w-20">
+                    <label class="block text-xs font-bold mb-1 text-gray-600">Qty</label>
+                    <input type="number" step="1" min="1" value="1" required class="w-full p-2 border rounded item-qty-input text-sm focus:border-brand-gold focus:outline-none">
+                </div>
+                <button type="button" onclick="this.parentElement.remove()" class="bg-red-100 text-red-500 px-3 py-2 rounded hover:bg-red-200 transition"><i class="fas fa-trash"></i></button>
+            `;
+            container.appendChild(row);
+        }
+
+        async function submitSale(e) {
+            e.preventDefault();
+            const rows = document.querySelectorAll('.sale-item-row');
+            if (rows.length === 0) {
+                showCustomDialog("Cart Empty", "Please add at least one item to the sale cart.", "error");
+                return;
+            }
+
+            const items = [];
+            for (let row of rows) {
+                const code = row.querySelector('.item-code-input').value;
+                const qty = row.querySelector('.item-qty-input').value;
+                items.push({ ItemCode: code, Qty: qty });
+            }
+
+            const payload = {
+                Date: new Date(document.getElementById('sale-date').value).toISOString(),
+                items: items
+            };
+            
+            document.querySelector('#sale-form button[type="submit"]').innerHTML = '<i class="fas fa-spinner fa-spin"></i> Processing...';
+
+            try {
+                await apiCall('recordSale', payload);
+                closeModal('sale-modal');
+                if(!document.getElementById('view-sales').classList.contains('hidden')) loadSales();
+                if(!document.getElementById('view-stock').classList.contains('hidden')) loadStock();
+                loadStats();
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    osc.type = 'sine'; osc.frequency.setValueAtTime(880, ctx.currentTime);
+                    osc.connect(ctx.destination);
+                    osc.start(); osc.stop(ctx.currentTime + 0.1);
+                } catch(e) {}
+            } catch(err) {
+                showCustomDialog("Checkout Failed", err.message, "error");
+            }
+            document.querySelector('#sale-form button[type="submit"]').innerHTML = '<i class="fas fa-check-circle mr-1"></i> Confirm Sale';
+        }
+
+        async function loadSales() {
+            try {
+                const sales = await apiCall('getSales');
+                const tbody = document.getElementById('sales-tbody');
+                let htmlOutput = '';
+                
+                sales.forEach(sale => {
+                    const dateObj = new Date(sale.Date);
+                    const dateStr = dateObj.toLocaleString();
+                    const isoDate = dateObj.toISOString();
+                    const safeItemCode = String(sale.ItemCode).replace(/'/g, "\\'");
+
+                    htmlOutput += `
+                        <tr class="hover:bg-gray-50 transition border-b border-gray-100">
+                            <td class="p-3 text-sm text-gray-500">${dateStr}</td>
+                            <td class="p-3 font-mono text-sm font-bold">${sale.ItemCode}</td>
+                            <td class="p-3 text-center">${sale.Qty}</td>
+                            <td class="p-3 text-right font-bold text-gray-800">£${parseFloat(sale.TotalSale).toFixed(2)}</td>
+                            <td class="p-3 text-right text-green-600">£${parseFloat(sale.Profit).toFixed(2)}</td>
+                            <td class="p-3 text-right text-gray-500">£${parseFloat(sale.VAT).toFixed(2)}</td>
+                            <td class="p-3 text-center">
+                                <button onclick="deleteSale('${isoDate}', '${safeItemCode}')" class="text-red-500 hover:text-red-700" title="Delete Record"><i class="fas fa-trash"></i></button>
+                            </td>
+                        </tr>
+                    `;
+                });
+                tbody.innerHTML = htmlOutput;
+            } catch (err) {}
+        }
+
+        function deleteSale(dateStr, itemCode) {
+            showCustomDialog(
+                'Delete Sale Record', 
+                'Are you sure you want to delete this sale record? Note: This removes the record but WILL NOT automatically refund the stock quantity.', 
+                'confirm', 
+                async () => {
+                    try {
+                        await apiCall('deleteSale', { Date: dateStr, ItemCode: itemCode });
+                        loadSales();
+                        loadStats();
+                    } catch(err) {
+                        showCustomDialog("Error", err.message || "Failed to delete sale record.", "error");
+                    }
+                }
+            );
+        }
+
+        async function loadStats() {
+            try {
+                const stats = await apiCall('getStats');
+                document.getElementById('stat-items').innerText = stats.totalItems;
+                document.getElementById('stat-value').innerText = '£' + stats.totalStockValue.toFixed(2);
+                document.getElementById('stat-sales').innerText = '£' + stats.totalSales30d.toFixed(2);
+                document.getElementById('stat-profit').innerText = '£' + stats.totalProfit30d.toFixed(2);
+                document.getElementById('stat-vat').innerText = '£' + stats.totalVAT.toFixed(2);
+                
+                updateChart(stats.chartLabels, stats.chartValues);
+            } catch (err) {}
+        }
+
+        function updateChart(labels, values) {
+            const ctx = document.getElementById('salesChart').getContext('2d');
+            if (chartInstance) chartInstance.destroy();
+            chartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Daily Sales (£)',
+                        data: values,
+                        backgroundColor: '#d4af37',
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: { y: { beginAtZero: true } },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        async function handleInvoiceUpload(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+
+            const resultsDiv = document.getElementById('invoice-results');
+            const tbody = document.getElementById('invoice-tbody');
+            tbody.innerHTML = '<tr><td colspan="9" class="text-center p-8"><i class="fas fa-spinner fa-spin text-brand-gold text-3xl mb-2"></i><p class="text-gray-600 font-bold">Scanning Document via Spatial Analysis...</p></td></tr>';
+            resultsDiv.classList.remove('hidden');
+
+            const fileReader = new FileReader();
+            fileReader.onload = async function() {
+                const typedarray = new Uint8Array(this.result);
+                try {
+                    const pdf = await pdfjsLib.getDocument(typedarray).promise;
+                    let extractedItems = [];
+                    let textNodes = [];
+
+                    for (let i = 1; i <= pdf.numPages; i++) {
+                        const page = await pdf.getPage(i);
+                        const textContent = await page.getTextContent();
+                        textContent.items.forEach(item => {
+                            textNodes.push({ text: item.str, x: item.transform[4], y: item.transform[5] });
+                        });
+                    }
+
+                    // Sort vertically, then horizontally
+                    textNodes.sort((a, b) => {
+                        if (Math.abs(b.y - a.y) > 3) return b.y - a.y; 
+                        return a.x - b.x;
+                    });
+
+                    let lines = [];
+                    let currentLine = [];
+                    let lastY = textNodes.length > 0 ? textNodes[0].y : 0;
+
+                    textNodes.forEach(node => {
+                        if (Math.abs(node.y - lastY) > 3) {
+                            lines.push(currentLine);
+                            currentLine = [];
+                            lastY = node.y;
+                        }
+                        currentLine.push(node);
+                    });
+                    if (currentLine.length > 0) lines.push(currentLine);
+
+                    let bufferCode = '';
+
+                    lines.forEach(line => {
+                        let lineStr = line.map(n => n.text).join(' ').trim();
+                        
+                        // Ignore header junk
+                        if (lineStr.match(/(PandaHall|Shipping|Tracking|NO SHIPPING DISCOUNT|Images|Download|Test Report|Upload Your)/i)) return;
+                        if (lineStr.match(/^\d{1,2}\/\d{1,2}\/\d{2,4}.*(AM|PM)/)) return; // Remove timestamps
+
+                        // Look for a PandaHall code format (sometimes split across lines)
+                        let codeMatch = lineStr.match(/\b([A-Z]{2,}-[A-Z0-9]+-[A-Z0-9]+|[A-Z]{2,}-[A-Z0-9]+)\b/);
+                        if(codeMatch) bufferCode = codeMatch[1];
+                        
+                        // If we have a code on this line OR saved in buffer, hunt for the prices on this line
+                        if (bufferCode) {
+                            let priceMatches = [...lineStr.matchAll(/£(\d+\.\d+)/g)];
+                            
+                            // If we find price indicators on this line, parse the whole row
+                            if (priceMatches.length > 0) {
+                                let cost = parseFloat(priceMatches[0][1]);
+
+                                // Find Pkg Size specifically (e.g. 30 pcs)
+                                let sizeMatch = lineStr.match(/(\d+)\s*(pcs|Box|Bag)/i);
+                                let pkgSize = sizeMatch ? parseInt(sizeMatch[1]) : 1;
+
+                                // Find number of packs ordered
+                                let packsMatch = lineStr.match(/Ready\s*(?:£[\d\.]+)?\s*(\d+)/i) || 
+                                                 lineStr.match(/Order\s*(?:Qty:)?\s*(\d+)/i) ||
+                                                 lineStr.match(/(?:Qty:)\s*(\d+)\s*(\d+)/i); // Fallback for side-by-side quantities
+                                
+                                let packs = 1;
+                                if(packsMatch) {
+                                    packs = parseInt(packsMatch[packsMatch.length-1]);
+                                }
+
+                                // Clean the product name vigorously
+                                let name = lineStr.replace(bufferCode, '')
+                                                  .replace(/£\d+\.\d+/g, '')
+                                                  .replace(/\d+\s*(pcs|Box|Bag)/ig, '')
+                                                  .replace(/Price:|Order|Ready|Qty:|Images|Upload Your|Download Test Report/gi, '')
+                                                  .replace(/NO SHIPPING DISCOUNT|DISCOUNT/g, '')
+                                                  .replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}.*(AM|PM)/, '')
+                                                  .trim();
+
+                                if (cost > 0 && name.length > 3) {
+                                    extractedItems.push({
+                                        Code: bufferCode,
+                                        Name: name.substring(0, 55) + (name.length > 55 ? '...' : ''),
+                                        PkgSize: pkgSize,
+                                        Packs: packs,
+                                        TotalQty: pkgSize * packs,
+                                        TotalCost: cost * packs,
+                                        UnitCost: cost / pkgSize
+                                    });
+                                    bufferCode = ''; // Reset buffer after successful parse
+                                }
+                            }
+                        }
+                    });
+
+                    renderInvoiceResults(extractedItems);
+                    
+                } catch (error) {
+                    console.error("PDF Parsing error:", error);
+                    tbody.innerHTML = `<tr><td colspan="9" class="text-center p-4 text-red-500 font-bold">Failed to parse PDF geometry. Please ensure the file is an original PDF, not a scanned image.</td></tr>`;
+                }
+            };
+            fileReader.readAsArrayBuffer(file);
+        }
+
+        function renderInvoiceResults(items) {
+            const tbody = document.getElementById('invoice-tbody');
+            let outputRows = '';
+            
+            if (items.length === 0) {
+                 tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-gray-500 font-bold"><i class="fas fa-search mb-2 text-xl"></i><br>No product rows detected.</td></tr>';
+                 return;
+            }
+
+            items.forEach((item, index) => {
+                 outputRows += `
+                    <tr class="border-t border-gray-100 hover:bg-gray-50" id="invoice-row-${index}">
+                        <td class="p-3 img-container"><div class="w-10 h-10 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-500 overflow-hidden shadow-sm"><i class="fas fa-ellipsis-h animate-pulse"></i></div></td>
+                        <td class="p-3 font-mono text-sm font-bold text-gray-800">${item.Code}</td>
+                        <td class="p-3 text-sm text-gray-600" title="${item.Name}">${item.Name}</td>
+                        <td class="p-3 text-center text-sm">${item.PkgSize}</td>
+                        <td class="p-3 text-center text-sm">${item.Packs}</td>
+                        <td class="p-3 text-center font-bold bg-brand-gold/10 text-brand-gold">${item.TotalQty}</td>
+                        <td class="p-3 text-right text-sm text-gray-500">£${item.TotalCost.toFixed(2)}</td>
+                        <td class="p-3 text-right font-bold text-charcoal">£${item.UnitCost.toFixed(2)}</td>
+                        <td class="p-3 text-center">
+                            <button class="action-btn bg-charcoal text-white px-4 py-1.5 rounded hover:bg-gray-800 text-sm transition font-bold whitespace-nowrap shadow" 
+                                    data-img="N/A"
+                                    onclick="processInvoiceAction('${item.Code}', '${item.Name.replace(/'/g, "\\'")}', ${item.UnitCost}, ${item.TotalQty}, this)">Action</button>
+                        </td>
+                    </tr>
+                `;
+            });
+            
+            tbody.innerHTML = outputRows;
+
+            items.forEach((item, index) => {
+                const row = document.getElementById(`invoice-row-${index}`);
+                fetchPandaHallImage(item.Code, row);
+            });
+        }
+
+        async function fetchPandaHallImage(code, rowElement) {
+            try {
+                // Check local database first! Saves API calls and guarantees images for existing stock
+                if(currentItems.length === 0) currentItems = await apiCall('getItems');
+                let existingItem = currentItems.find(i => i.Code === code);
+                if (existingItem && existingItem.ImageURL) {
+                    rowElement.querySelector('.img-container').innerHTML = `<img src="${existingItem.ImageURL}" class="w-10 h-10 object-cover rounded shadow">`;
+                    rowElement.querySelector('.action-btn').setAttribute('data-img', existingItem.ImageURL);
+                    return;
+                }
+
+                // If not in database, scrape raw CDN links bypassing HTML structure
+                const searchUrl = `https://www.pandahall.com/search?keyword=${code}`;
+                const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(searchUrl)}`;
+                
+                const response = await fetch(proxyUrl);
+                const html = await response.text();
+                
+                const imgMatch = html.match(/https:\/\/image\.pandahall\.com\/[^"']+\.(jpg|png|jpeg|webp)/i);
+                
+                if (imgMatch && imgMatch[0]) {
+                    const imgUrl = imgMatch[0];
+                    rowElement.querySelector('.img-container').innerHTML = `<img src="${imgUrl}" class="w-10 h-10 object-cover rounded shadow">`;
+                    rowElement.querySelector('.action-btn').setAttribute('data-img', imgUrl);
+                } else {
+                    rowElement.querySelector('.img-container').innerHTML = `<div class="w-10 h-10 bg-gray-100 rounded flex items-center justify-center text-[10px] text-gray-400 font-bold border border-gray-200">N/A</div>`;
+                }
+            } catch(e) {
+                rowElement.querySelector('.img-container').innerHTML = `<div class="w-10 h-10 bg-red-50 rounded flex items-center justify-center text-[10px] text-red-400 font-bold border border-red-100">Err</div>`;
+            }
+        }
+
+        window.processInvoiceAction = async function(code, name, cost, totalQty, btn) {
+            const originalText = btn.innerHTML;
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            
+            if(currentItems.length === 0) currentItems = await apiCall('getItems');
+            let existingItem = currentItems.find(i => i.Code === code);
+            
+            document.getElementById('item-mode').value = existingItem ? 'update' : 'add';
+            document.getElementById('item-code').value = code;
+            document.getElementById('item-code').readOnly = !!existingItem; 
+            document.getElementById('item-name').value = name;
+            document.getElementById('item-cost').value = parseFloat(cost).toFixed(2);
+            
+            if (existingItem) {
+                document.getElementById('modal-title').innerText = 'Update Existing Stock';
+                document.getElementById('item-desc').value = existingItem.Description || '';
+                document.getElementById('item-category').value = existingItem.Category || '';
+                document.getElementById('item-qty').value = parseInt(existingItem.Quantity || 0) + parseInt(totalQty);
+                document.getElementById('item-sell').value = existingItem.Sell || '';
+                document.getElementById('item-vat').value = existingItem.VAT || 20;
+                
+                const fetchedImg = btn.getAttribute('data-img');
+                document.getElementById('item-image').value = (fetchedImg !== 'N/A' && fetchedImg) ? fetchedImg : (existingItem.ImageURL || '');
+            } else {
+                document.getElementById('modal-title').innerText = 'Add New Stock';
+                document.getElementById('item-desc').value = '';
+                document.getElementById('item-category').value = 'Imported';
+                document.getElementById('item-qty').value = parseInt(totalQty); 
+                document.getElementById('item-sell').value = (parseFloat(cost) * 1.4).toFixed(2); 
+                document.getElementById('item-vat').value = 20;
+                
+                const fetchedImg = btn.getAttribute('data-img');
+                document.getElementById('item-image').value = fetchedImg !== 'N/A' && fetchedImg ? fetchedImg : '';
+            }
+            
+            openModal('item-modal');
+            btn.innerHTML = originalText;
+        }
+
+    </script>
+</body>
+</html>
