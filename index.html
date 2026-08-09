@@ -94,7 +94,7 @@
                 </div>
                 <div class="bg-white p-6 rounded-lg shadow-sm border border-gray-100">
                     <h3 class="text-lg font-bold mb-4">Last 7 Days Sales</h3>
-                    <div class="relative w-full h-[300px]">
+                    <div class="w-full relative h-[300px]">
                         <canvas id="salesChart"></canvas>
                     </div>
                 </div>
@@ -122,7 +122,6 @@
                             </tr>
                         </thead>
                         <tbody id="stock-tbody" class="text-sm">
-                            <!-- Populated via JS -->
                         </tbody>
                     </table>
                 </div>
@@ -147,7 +146,6 @@
                             </tr>
                         </thead>
                         <tbody id="sales-tbody" class="text-sm">
-                            <!-- Populated via JS -->
                         </tbody>
                     </table>
                 </div>
@@ -156,7 +154,7 @@
             <div id="view-invoice" class="page-view hidden space-y-6">
                 <div class="bg-white p-8 rounded-lg shadow-sm border border-gray-100 text-center">
                     <h2 class="text-2xl font-bold mb-2"><i class="fas fa-file-pdf text-red-500 mr-2"></i> Upload PandaHall Invoice</h2>
-                    <p class="text-gray-500 mb-6 text-sm">Upload a PDF invoice. The system will extract items and find their images automatically.</p>
+                    <p class="text-gray-500 mb-6 text-sm">Upload a formal PandaHall PDF invoice. The system will map to the tabular format automatically.</p>
                     
                     <label class="cursor-pointer bg-brand-gold text-white px-8 py-4 rounded-lg font-bold shadow-md hover:bg-yellow-600 transition inline-block">
                         <i class="fas fa-upload mr-2"></i> Select PDF File
@@ -165,30 +163,29 @@
                 </div>
 
                 <div id="invoice-results" class="hidden bg-white rounded-lg shadow-sm border border-gray-100 overflow-x-auto">
-                    <div class="p-4 border-b border-gray-100 bg-gray-50">
+                    <div class="p-4 border-b border-gray-100 bg-gray-50 flex justify-between items-center">
                         <h3 class="font-bold text-charcoal">Extracted Items</h3>
+                        <span class="text-xs text-gray-500 bg-white border px-2 py-1 rounded">Mapped via Grid-Matrix Engine</span>
                     </div>
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-gray-100 text-gray-600 text-xs border-b border-gray-200">
                                 <th class="p-3">Img</th>
                                 <th class="p-3">Item Code</th>
-                                <th class="p-3">Name</th>
-                                <th class="p-3 text-center">Pkg Size</th>
-                                <th class="p-3 text-center">Packs</th>
-                                <th class="p-3 text-center bg-brand-gold/20">Total Qty</th>
+                                <th class="p-3">Product Name</th>
+                                <th class="p-3 text-center">Unit (Pkg)</th>
+                                <th class="p-3 text-center">Order Qty</th>
+                                <th class="p-3 text-center bg-brand-gold/20 text-brand-gold font-bold rounded-t">Total Pcs</th>
                                 <th class="p-3 text-right">Total £</th>
-                                <th class="p-3 text-right bg-charcoal text-white rounded-t">Unit Cost</th>
+                                <th class="p-3 text-right bg-charcoal text-white font-bold rounded-t">Unit Cost</th>
                                 <th class="p-3 text-center">Action</th>
                             </tr>
                         </thead>
                         <tbody id="invoice-tbody" class="text-sm">
-                            <!-- Populated via JS -->
                         </tbody>
                     </table>
                 </div>
             </div>
-
         </div>
     </main>
 
@@ -268,7 +265,6 @@
                             <button type="button" onclick="addSaleItemRow()" class="text-xs bg-brand-gold text-white px-2 py-1 rounded hover:bg-yellow-600 shadow-sm transition"><i class="fas fa-plus"></i> Add Item</button>
                         </div>
                         <div id="sale-items-container" class="space-y-3">
-                            <!-- Rows injected via JS -->
                         </div>
                     </div>
                 </div>
@@ -293,7 +289,7 @@
     </div>
 
     <script>
-        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxGR-BQ6e4SevOMYRZagoc-SKBjIb9Su_ZL8SJS4DDXsejirgZN8udyBDLCDaj2b18dKA/exec';
+        const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzvMBN8Khfwb1lbJGJ2H0Z8o9boelQ970XHiEHgHrrZZclvORGbkqezgM4vaY_KvMA4uA/exec';
         let APP_PASSWORD = '';
         let currentItems = [];
         let chartInstance = null;
@@ -332,7 +328,6 @@
         function closeCustomDialog() {
             document.getElementById('custom-dialog-overlay').classList.add('hidden');
         }
-        
         function executeDialogConfirm() {
             if (dialogConfirmCallback) dialogConfirmCallback();
         }
@@ -348,6 +343,7 @@
             }).catch(err => {
                 document.getElementById('login-error').classList.remove('hidden');
                 document.getElementById('password').value = '';
+                showCustomDialog("Connection Error", err.message, "error");
             });
         }
 
@@ -358,13 +354,17 @@
                     body: JSON.stringify({ action, password: APP_PASSWORD, payload }),
                     headers: { 'Content-Type': 'text/plain;charset=utf-8' }
                 });
-                const result = await response.json();
-                if (!result.success) {
-                    if (result.error === 'Unknown action') {
-                        throw new Error("APPS SCRIPT URL ERROR: Your frontend is connected to an older deployment. Please create a 'New Deployment' and paste the new URL into SCRIPT_URL.");
-                    }
-                    throw new Error(result.error);
+                
+                const text = await response.text();
+                let result;
+                try {
+                    result = JSON.parse(text);
+                } catch (parseError) {
+                    console.error("Raw response from server:", text);
+                    throw new Error(`The backend returned invalid JSON. Raw output: "${text.substring(0, 60)}..."`);
                 }
+
+                if (!result.success) throw new Error(result.error);
                 return result.data;
             } catch (error) {
                 console.error("API Error:", error);
@@ -627,7 +627,7 @@
         function deleteSale(dateStr, itemCode) {
             showCustomDialog(
                 'Delete Sale Record', 
-                'Are you sure you want to delete this sale record? Note: This removes the record but WILL NOT automatically refund the stock quantity.', 
+                'Are you sure you want to delete this sale record?', 
                 'confirm', 
                 async () => {
                     try {
@@ -635,7 +635,7 @@
                         loadSales();
                         loadStats();
                     } catch(err) {
-                        showCustomDialog("Error", err.message || "Failed to delete sale record. Are you sure you published the New Deployment for Google Apps Script?", "error");
+                        showCustomDialog("Error", err.message || "Failed to delete sale record.", "error");
                     }
                 }
             );
@@ -677,13 +677,16 @@
             });
         }
 
+        /* ---------- IMPROVED PDF PARSING ENGINE ---------- */
+        let invoiceExtractedItems = [];
+
         async function handleInvoiceUpload(e) {
             const file = e.target.files[0];
             if (!file) return;
 
             const resultsDiv = document.getElementById('invoice-results');
             const tbody = document.getElementById('invoice-tbody');
-            tbody.innerHTML = '<tr><td colspan="9" class="text-center p-8"><i class="fas fa-spinner fa-spin text-brand-gold text-3xl mb-2"></i><p class="text-gray-600 font-bold">Scanning Document via Spatial Analysis...</p></td></tr>';
+            tbody.innerHTML = `<tr><td colspan="9" class="text-center p-8"><i class="fas fa-spinner fa-spin text-brand-gold text-3xl mb-2"></i><p class="text-gray-600 font-bold mt-2">Parsing invoice…</p></td></tr>`;
             resultsDiv.classList.remove('hidden');
 
             const fileReader = new FileReader();
@@ -691,128 +694,183 @@
                 const typedarray = new Uint8Array(this.result);
                 try {
                     const pdf = await pdfjsLib.getDocument(typedarray).promise;
-                    let extractedItems = [];
-                    let textNodes = [];
-
-                    for (let i = 1; i <= pdf.numPages; i++) {
-                        const page = await pdf.getPage(i);
+                    let allItems = [];
+                    for (let p = 1; p <= pdf.numPages; p++) {
+                        const page = await pdf.getPage(p);
                         const textContent = await page.getTextContent();
-                        textContent.items.forEach(item => {
-                            textNodes.push({ text: item.str, x: item.transform[4], y: item.transform[5] });
-                        });
+                        const pageItems = extractItemsFromPage(textContent.items);
+                        allItems = allItems.concat(pageItems);
                     }
-
-                    textNodes.sort((a, b) => {
-                        if (Math.abs(b.y - a.y) > 3) return b.y - a.y; 
-                        return a.x - b.x;
-                    });
-
-                    let lines = [];
-                    let currentLine = [];
-                    let lastY = textNodes.length > 0 ? textNodes[0].y : 0;
-
-                    textNodes.forEach(node => {
-                        if (Math.abs(node.y - lastY) > 3) {
-                            lines.push(currentLine);
-                            currentLine = [];
-                            lastY = node.y;
-                        }
-                        currentLine.push(node);
-                    });
-                    if (currentLine.length > 0) lines.push(currentLine);
-
-                    let bufferCode = '';
-
-                    lines.forEach(line => {
-                        let lineStr = line.map(n => n.text).join(' ').trim();
-                        
-                        if (lineStr.match(/(PandaHall|Shipping|Tracking|NO SHIPPING DISCOUNT|Images|Download|Test Report|Upload Your)/i)) return;
-                        if (lineStr.match(/^\d{1,2}\/\d{1,2}\/\d{2,4}.*(AM|PM)/)) return; 
-
-                        let codeMatch = lineStr.match(/\b([A-Z]{2,}-[A-Z0-9]+-[A-Z0-9]+|[A-Z]{2,}-[A-Z0-9]+)\b/);
-                        if(codeMatch) bufferCode = codeMatch[1];
-                        
-                        if (bufferCode) {
-                            let priceMatches = [...lineStr.matchAll(/£(\d+\.\d+)/g)];
-                            
-                            if (priceMatches.length > 0) {
-                                let cost = parseFloat(priceMatches[0][1]);
-
-                                let sizeMatch = lineStr.match(/(\d+)\s*(pcs|Box|Bag)/i);
-                                let pkgSize = sizeMatch ? parseInt(sizeMatch[1]) : 1;
-
-                                let packsMatch = lineStr.match(/Ready\s*(?:£[\d\.]+)?\s*(\d+)/i) || 
-                                                 lineStr.match(/Order\s*(?:Qty:)?\s*(\d+)/i) ||
-                                                 lineStr.match(/(?:Qty:)\s*(\d+)\s*(\d+)/i); 
-                                
-                                let packs = 1;
-                                if(packsMatch) {
-                                    packs = parseInt(packsMatch[packsMatch.length-1]);
-                                }
-
-                                let name = lineStr.replace(bufferCode, '')
-                                                  .replace(/£\d+\.\d+/g, '')
-                                                  .replace(/\d+\s*(pcs|Box|Bag)/ig, '')
-                                                  .replace(/Price:|Order|Ready|Qty:|Images|Upload Your|Download Test Report/gi, '')
-                                                  .replace(/NO SHIPPING DISCOUNT|DISCOUNT/g, '')
-                                                  .replace(/^\d{1,2}\/\d{1,2}\/\d{2,4}.*(AM|PM)/, '')
-                                                  .trim();
-
-                                if (cost > 0 && name.length > 3) {
-                                    extractedItems.push({
-                                        Code: bufferCode,
-                                        Name: name.substring(0, 55) + (name.length > 55 ? '...' : ''),
-                                        PkgSize: pkgSize,
-                                        Packs: packs,
-                                        TotalQty: pkgSize * packs,
-                                        TotalCost: cost * packs,
-                                        UnitCost: cost / pkgSize
-                                    });
-                                    bufferCode = ''; 
-                                }
-                            }
-                        }
-                    });
-
-                    renderInvoiceResults(extractedItems);
-                    
+                    invoiceExtractedItems = allItems;
+                    renderInvoiceResults(allItems);
                 } catch (error) {
-                    console.error("PDF Parsing error:", error);
-                    tbody.innerHTML = `<tr><td colspan="9" class="text-center p-4 text-red-500 font-bold">Failed to parse PDF geometry. Please ensure the file is an original PDF, not a scanned image.</td></tr>`;
+                    console.error(error);
+                    tbody.innerHTML = `<tr><td colspan="9" class="text-center p-4 text-red-500 font-bold">Failed to parse PDF.</td></tr>`;
                 }
             };
             fileReader.readAsArrayBuffer(file);
         }
 
+        function extractItemsFromPage(textItems) {
+            const toleranceY = 5;
+            let lines = [];
+            textItems.forEach(item => {
+                if (!item.str.trim()) return;
+                const y = Math.round(item.transform[5]);
+                let line = lines.find(l => Math.abs(l.y - y) <= toleranceY);
+                if (!line) {
+                    line = { y: y, pieces: [] };
+                    lines.push(line);
+                }
+                line.pieces.push({
+                    text: item.str.trim(),
+                    x: item.transform[4],
+                    width: item.width
+                });
+            });
+
+            lines.sort((a, b) => b.y - a.y);
+
+            let headerLine = null;
+            let headerIndices = { code: -1, name: -1, qty: -1, unit: -1, price: -1, subtotal: -1 };
+
+            for (let l = 0; l < lines.length; l++) {
+                const fullLineText = lines[l].pieces.map(p => p.text.toLowerCase()).join(' ');
+                if (fullLineText.includes('item') && fullLineText.includes('code') ||
+                    fullLineText.includes('product') && fullLineText.includes('name') ||
+                    fullLineText.includes('qty') || fullLineText.includes('quantity')) {
+                    headerLine = lines[l];
+                    headerLine.pieces.forEach(p => {
+                        const t = p.text.toLowerCase().replace(/[^a-z]/g, '');
+                        if (t.includes('code')) headerIndices.code = p.x;
+                        else if (t.includes('name') || t.includes('product')) headerIndices.name = p.x;
+                        else if (t.includes('qty') || t.includes('quantity')) headerIndices.qty = p.x;
+                        else if (t.includes('unit')) headerIndices.unit = p.x;
+                        else if (t.includes('price')) headerIndices.price = p.x;
+                        else if (t.includes('subtotal') || t.includes('total')) headerIndices.subtotal = p.x;
+                    });
+                    break;
+                }
+            }
+
+            if (!headerLine || headerIndices.code === -1) return [];
+
+            const colKeys = ['code','name','qty','unit','price','subtotal'];
+            const cols = colKeys.map(k => ({ name: k, x: headerIndices[k] })).filter(c => c.x !== -1);
+            cols.sort((a, b) => a.x - b.x);
+
+            const headerIndex = lines.indexOf(headerLine);
+            const dataLines = lines.slice(headerIndex + 1);
+
+            let extracted = [];
+            dataLines.forEach(line => {
+                const lineText = line.pieces.map(p => p.text).join(' ').toLowerCase();
+                if (lineText.includes('total') || lineText.includes('subtotal') || lineText.trim() === '') return;
+
+                let codePiece = null;
+                for (let p of line.pieces) {
+                    if (Math.abs(p.x - headerIndices.code) <= 25) {
+                        codePiece = p;
+                        break;
+                    }
+                }
+                if (!codePiece) return;
+                const code = codePiece.text.trim().replace(/\s/g, '');
+                if (!/^[A-Z0-9\-]{4,}$/.test(code)) return;
+
+                const getText = (colX, nextColX) => {
+                    if (!colX) return '';
+                    const maxX = nextColX || 9999;
+                    const pieces = line.pieces.filter(p => p.x >= colX - 15 && p.x < maxX - 10);
+                    return pieces.map(p => p.text).join(' ').trim();
+                };
+
+                let name = '';
+                if (headerIndices.name !== -1) {
+                    name = getText(headerIndices.name, cols.find(c => c.name === 'qty')?.x);
+                } else {
+                    const others = line.pieces.filter(p => p.x > headerIndices.code + 20);
+                    if (others.length > 0) name = others[0].text;
+                }
+
+                const qtyText = getText(headerIndices.qty, cols.find(c => c.name === 'unit')?.x);
+                const unitText = getText(headerIndices.unit, cols.find(c => c.name === 'price')?.x);
+                const priceText = getText(headerIndices.price, cols.find(c => c.name === 'subtotal')?.x);
+                const subtotalText = getText(headerIndices.subtotal, undefined);
+
+                const parseNum = (txt) => {
+                    const n = parseFloat(txt.replace(/[^\d\.]/g, ''));
+                    return isNaN(n) ? 0 : n;
+                };
+
+                const price = parseNum(priceText);
+                const subtotal = parseNum(subtotalText);
+                const totalCost = subtotal > 0 ? subtotal : price;
+
+                let rawQty = parseNum(qtyText) || 1;
+                let packs = rawQty;
+
+                const pkgMatch = unitText.match(/(\d+)\s*(pcs|pieces|bag|box)/i);
+                let pkgSize = 1;
+                if (pkgMatch) {
+                    pkgSize = parseInt(pkgMatch[1]);
+                } else if (unitText.includes('100') && rawQty >= 100 && rawQty % 100 === 0) {
+                    pkgSize = 100;
+                }
+
+                if (price > 0 && totalCost > 0 && Math.abs(rawQty * price - totalCost) > 0.5) {
+                    const calculatedPacks = totalCost / price;
+                    if (Math.abs(calculatedPacks - Math.round(calculatedPacks)) < 0.1) {
+                        packs = Math.round(calculatedPacks);
+                    }
+                }
+
+                const totalPcs = packs * pkgSize;
+                const unitCost = totalCost > 0 && totalPcs > 0 ? totalCost / totalPcs : 0;
+
+                if (code && name && totalCost > 0) {
+                    extracted.push({
+                        Code: code,
+                        Name: name.length > 80 ? name.substring(0, 80) + '...' : name,
+                        Packs: packs,
+                        PkgSize: pkgSize,
+                        TotalQty: totalPcs,
+                        TotalCost: totalCost,
+                        UnitCost: unitCost
+                    });
+                }
+            });
+
+            return extracted;
+        }
+
         function renderInvoiceResults(items) {
             const tbody = document.getElementById('invoice-tbody');
             let outputRows = '';
-            
             if (items.length === 0) {
-                 tbody.innerHTML = '<tr><td colspan="9" class="p-8 text-center text-gray-500 font-bold"><i class="fas fa-search mb-2 text-xl"></i><br>No product rows detected.</td></tr>';
-                 return;
+                tbody.innerHTML = `<tr><td colspan="9" class="p-8 text-center text-gray-500 font-bold"><i class="fas fa-search mb-2 text-xl"></i><br>No product rows detected.</td></tr>`;
+                return;
             }
 
             items.forEach((item, index) => {
-                 outputRows += `
+                outputRows += `
                     <tr class="border-t border-gray-100 hover:bg-gray-50" id="invoice-row-${index}">
-                        <td class="p-3 img-container"><div class="w-10 h-10 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-500 overflow-hidden shadow-sm"><i class="fas fa-ellipsis-h animate-pulse"></i></div></td>
+                        <td class="p-3 img-container"><div class="w-10 h-10 bg-gray-200 rounded flex items-center justify-center text-xs text-gray-500"><i class="fas fa-ellipsis-h"></i></div></td>
                         <td class="p-3 font-mono text-sm font-bold text-gray-800">${item.Code}</td>
                         <td class="p-3 text-sm text-gray-600" title="${item.Name}">${item.Name}</td>
                         <td class="p-3 text-center text-sm">${item.PkgSize}</td>
                         <td class="p-3 text-center text-sm">${item.Packs}</td>
                         <td class="p-3 text-center font-bold bg-brand-gold/10 text-brand-gold">${item.TotalQty}</td>
                         <td class="p-3 text-right text-sm text-gray-500">£${item.TotalCost.toFixed(2)}</td>
-                        <td class="p-3 text-right font-bold text-charcoal">£${item.UnitCost.toFixed(2)}</td>
+                        <td class="p-3 text-right font-bold text-charcoal bg-gray-100">£${item.UnitCost.toFixed(2)}</td>
                         <td class="p-3 text-center">
-                            <button class="action-btn bg-charcoal text-white px-4 py-1.5 rounded hover:bg-gray-800 text-sm transition font-bold whitespace-nowrap shadow" 
+                            <button class="action-btn bg-charcoal text-white px-4 py-1.5 rounded hover:bg-gray-800 text-sm transition font-bold whitespace-nowrap shadow"
                                     data-img="N/A"
-                                    onclick="processInvoiceAction('${item.Code}', '${item.Name.replace(/'/g, "\\'")}', ${item.UnitCost}, ${item.TotalQty}, this)">Action</button>
+                                    onclick="processInvoiceAction('${item.Code}', '${item.Name.replace(/'/g, "\\'")}', ${item.UnitCost}, ${item.TotalQty}, this)">Add</button>
                         </td>
                     </tr>
                 `;
             });
-            
             tbody.innerHTML = outputRows;
 
             items.forEach((item, index) => {
@@ -833,21 +891,18 @@
 
                 const searchUrl = `https://www.pandahall.com/search?keyword=${code}`;
                 const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(searchUrl)}`;
-                
                 const response = await fetch(proxyUrl);
                 const html = await response.text();
-                
                 const imgMatch = html.match(/https:\/\/image\.pandahall\.com\/[^"']+\.(jpg|png|jpeg|webp)/i);
-                
                 if (imgMatch && imgMatch[0]) {
                     const imgUrl = imgMatch[0];
                     rowElement.querySelector('.img-container').innerHTML = `<img src="${imgUrl}" class="w-10 h-10 object-cover rounded shadow">`;
                     rowElement.querySelector('.action-btn').setAttribute('data-img', imgUrl);
                 } else {
-                    rowElement.querySelector('.img-container').innerHTML = `<div class="w-10 h-10 bg-gray-100 rounded flex items-center justify-center text-[10px] text-gray-400 font-bold border border-gray-200">N/A</div>`;
+                    rowElement.querySelector('.img-container').innerHTML = `<div class="w-10 h-10 bg-gray-100 rounded flex items-center justify-center text-[10px] text-gray-400 font-bold border">N/A</div>`;
                 }
             } catch(e) {
-                rowElement.querySelector('.img-container').innerHTML = `<div class="w-10 h-10 bg-red-50 rounded flex items-center justify-center text-[10px] text-red-400 font-bold border border-red-100">Err</div>`;
+                rowElement.querySelector('.img-container').innerHTML = `<div class="w-10 h-10 bg-red-50 rounded flex items-center justify-center text-[10px] text-red-400 font-bold border">Err</div>`;
             }
         }
 
@@ -871,7 +926,6 @@
                 document.getElementById('item-qty').value = parseInt(existingItem.Quantity || 0) + parseInt(totalQty);
                 document.getElementById('item-sell').value = existingItem.Sell || '';
                 document.getElementById('item-vat').value = existingItem.VAT || 20;
-                
                 const fetchedImg = btn.getAttribute('data-img');
                 document.getElementById('item-image').value = (fetchedImg !== 'N/A' && fetchedImg) ? fetchedImg : (existingItem.ImageURL || '');
             } else {
@@ -881,7 +935,6 @@
                 document.getElementById('item-qty').value = parseInt(totalQty); 
                 document.getElementById('item-sell').value = (parseFloat(cost) * 1.4).toFixed(2); 
                 document.getElementById('item-vat').value = 20;
-                
                 const fetchedImg = btn.getAttribute('data-img');
                 document.getElementById('item-image').value = fetchedImg !== 'N/A' && fetchedImg ? fetchedImg : '';
             }
